@@ -1,0 +1,92 @@
+From 3e57ae9843bd74e954ddc2901b90ef34b20584b6 Mon Sep 17 00:00:00 2001
+From: topsolinux <topsolinux@invalid>
+Date: Sun, 29 Nov 2026 21:00:34 +0100
+Subject: [PATCH] comdlg32: Let the luminosity arrow be dragged, and keep
+ dragging outside the graphs.
+
+The arrow is painted right of the luminosity bar, but only clicks on the
+bar itself were accepted, so the arrow could not be grabbed. Accept the
+arrow's strip as part of the bar. While dragging, Windows keeps following
+the mouse and clamps the value; Wine released the capture as soon as the
+mouse left the control, which also ended a drag that wandered onto the
+arrow.
+---
+ dlls/comdlg32/colordlg.c | 35 ++++++++++++++++-------------------
+ 1 file changed, 16 insertions(+), 19 deletions(-)
+
+diff --git a/dlls/comdlg32/colordlg.c b/dlls/comdlg32/colordlg.c
+index 6fec7bc942a..5e67b280048 100644
+--- a/dlls/comdlg32/colordlg.c
++++ b/dlls/comdlg32/colordlg.c
+@@ -333,7 +333,7 @@ static BOOL CC_MouseCheckUserColorArray(CCPRIV *lpp, int rows, int cols, LPARAM
+ /***********************************************************************
+  *                  CC_MouseCheckColorGraph                   [internal]
+  */
+-static BOOL CC_MouseCheckColorGraph( HWND hDlg, int dlgitem, int *hori, int *vert, LPARAM lParam )
++static BOOL CC_MouseCheckColorGraph( HWND hDlg, int dlgitem, int *hori, int *vert, LPARAM lParam, BOOL captured )
+ {
+  HWND hwnd;
+  POINT point;
+@@ -344,8 +344,12 @@ static BOOL CC_MouseCheckColorGraph( HWND hDlg, int dlgitem, int *hori, int *ver
+  ClientToScreen(hDlg, &point);
+  hwnd = GetDlgItem( hDlg, dlgitem );
+  GetWindowRect(hwnd, &rect);
++ /* the luminosity arrow is painted right of the bar and can be grabbed too */
++ if (dlgitem == COLOR_LUMSCROLL)
++  rect.right += LOWORD(GetDialogBaseUnits()) / 2 + 2;
+ 
+- if (!PtInRect(&rect, point))
++ /* while dragging, follow the mouse anywhere and clamp, like Windows */
++ if (!captured && !PtInRect(&rect, point))
+   return FALSE;
+ 
+  GetClientRect(hwnd, &rect);
+@@ -1122,21 +1126,14 @@ static LRESULT CC_WMMouseMove( CCPRIV *infoPtr, LPARAM lParam )
+           ptrh = &infoPtr->h;
+           ptrs = &infoPtr->s;
+       }
+-      if (CC_MouseCheckColorGraph( infoPtr->hwndSelf, infoPtr->capturedGraph, ptrh, ptrs, lParam))
+-      {
+-          infoPtr->lpcc->rgbResult = CC_HSLtoRGB(infoPtr->h, infoPtr->s, infoPtr->l);
+-          CC_EditSetRGB(infoPtr);
+-          CC_EditSetHSL(infoPtr);
+-          CC_PaintColorGraph(infoPtr);
+-          CC_PaintCross(infoPtr);
+-          CC_PaintTriangle(infoPtr);
+-          CC_PaintSelectedColor(infoPtr);
+-      }
+-      else
+-      {
+-          ReleaseCapture();
+-          infoPtr->capturedGraph = 0;
+-      }
++      CC_MouseCheckColorGraph( infoPtr->hwndSelf, infoPtr->capturedGraph, ptrh, ptrs, lParam, TRUE );
++      infoPtr->lpcc->rgbResult = CC_HSLtoRGB(infoPtr->h, infoPtr->s, infoPtr->l);
++      CC_EditSetRGB(infoPtr);
++      CC_EditSetHSL(infoPtr);
++      CC_PaintColorGraph(infoPtr);
++      CC_PaintCross(infoPtr);
++      CC_PaintTriangle(infoPtr);
++      CC_PaintSelectedColor(infoPtr);
+       return 1;
+    }
+    return 0;
+@@ -1155,13 +1152,13 @@ static LRESULT CC_WMLButtonDown( CCPRIV *infoPtr, LPARAM lParam )
+       if (CC_MouseCheckUserColorArray(infoPtr, 2, 8, lParam))
+          i = 1;
+       else
+-	 if (CC_MouseCheckColorGraph(infoPtr->hwndSelf, COLOR_RAINBOW, &infoPtr->h, &infoPtr->s, lParam))
++	 if (CC_MouseCheckColorGraph(infoPtr->hwndSelf, COLOR_RAINBOW, &infoPtr->h, &infoPtr->s, lParam, FALSE))
+          {
+ 	    i = 2;
+             infoPtr->capturedGraph = COLOR_RAINBOW;
+          }
+ 	 else
+-	    if (CC_MouseCheckColorGraph(infoPtr->hwndSelf, COLOR_LUMSCROLL, NULL, &infoPtr->l, lParam))
++	    if (CC_MouseCheckColorGraph(infoPtr->hwndSelf, COLOR_LUMSCROLL, NULL, &infoPtr->l, lParam, FALSE))
+             {
+ 	       i = 2;
+                infoPtr->capturedGraph = COLOR_LUMSCROLL;
+-- 
+2.53.0
+
