@@ -42,6 +42,8 @@ export WINEDLLOVERRIDES="winemenubuilder.exe=d${WINEDLLOVERRIDES:+;$WINEDLLOVERR
 # no drive letters for USB sticks and SD cards: Wine follows udisks on the system bus, and a card that
 # drops out made TopSolid hang. They stay reachable through Z:
 export DBUS_SYSTEM_BUS_ADDRESS="unix:path=/dev/null/no-system-bus"
+# TopSolid gives its open/save dialogs a folder of its own: start in the one used last (wine/patches/0090-*)
+export WINE_FILEDIALOG_LASTFOLDER=1
 PLACEHOLDER="__wineuser__"
 MARKER="$WINEPREFIX/.topsolinux"
 LOG="$DATA/topsolid.log"
