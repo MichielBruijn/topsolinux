@@ -5,7 +5,7 @@
 # (re-importing tweaks.reg would reset their SpaceMouse speeds, for example).
 # A new setting: add settings_N with the next N and raise SETTINGS_LEVEL. Never change an existing level.
 # Settings that should follow the desktop on every start (scale, formats) belong in topsolinux-run.
-SETTINGS_LEVEL=9
+SETTINGS_LEVEL=10
 
 # 1.6.5: the installer's settings up to here (tweaks.reg, DLL overrides, crash dialog)
 settings_1() { :; }
@@ -95,6 +95,16 @@ no_game_controllers()
 
 # 1.6.50: no game controllers (see no_game_controllers)
 settings_9() { no_game_controllers; }
+
+# Without a tray on the desktop (GNOME) Wine shows tray icons, such as those of the background services, in a
+# little window of its own that stays after TopSolid closed. A tray that is there (KDE) still gets them
+no_systray_window()
+{
+    "$WINE" reg add 'HKCU\Software\Wine\Explorer' /v ShowSystray /t REG_DWORD /d 0 /f >/dev/null 2>&1
+}
+
+# 1.6.59: no tray window (see no_systray_window)
+settings_10() { no_systray_window; }
 
 # the level of the prefix, 0 for one made before levels existed
 settings_level() { local l; l="$(cat "$WINEPREFIX/.topsolinux-settings" 2>/dev/null)"; echo "${l:-0}"; }

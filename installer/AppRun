@@ -589,6 +589,7 @@ step_finish()
     home_drive
     resize_border
     no_game_controllers
+    no_systray_window
     touch "$WINEPREFIX/.topsolinux"
     settings_done
     unlink_desktop
