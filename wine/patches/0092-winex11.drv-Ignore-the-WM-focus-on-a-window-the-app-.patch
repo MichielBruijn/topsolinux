@@ -1,0 +1,92 @@
+From cb3d0ed5ba0602e9a75a7497fc0344995d8388f7 Mon Sep 17 00:00:00 2001
+From: topsolinux <topsolinux@invalid>
+Date: Mon, 21 Dec 2026 22:02:50 +0100
+Subject: [PATCH] winex11.drv: Ignore the WM focus on a window the app
+ deactivated before it was mapped.
+
+TopSolid shows its completion list as an activated borderless form and
+gives the focus straight back to the edit. The WM only maps the list
+afterwards and still focuses it, and Wine followed: the next keys went
+into the list. Like Windows, keep the activation where the app left it.
+---
+ dlls/winex11.drv/event.c  | 30 ++++++++++++++++++++++++++++++
+ dlls/winex11.drv/x11drv.h |  1 +
+ 2 files changed, 31 insertions(+)
+
+diff --git a/dlls/winex11.drv/event.c b/dlls/winex11.drv/event.c
+index bf0097e801e..51b4befc26b 100644
+--- a/dlls/winex11.drv/event.c
++++ b/dlls/winex11.drv/event.c
+@@ -685,6 +685,21 @@ BOOL is_current_process_focused(void)
+ /**********************************************************************
+  *              X11DRV_FocusIn
+  */
++/* the app showed the window activated and moved the activation on before the WM mapped it, like
++ * a completion list that gives the focus back to its edit: the WM still focuses it on map */
++static BOOL skip_map_focus( HWND hwnd, HWND foreground )
++{
++    struct x11drv_win_data *data;
++    BOOL skip;
++
++    if (!(data = get_win_data( hwnd ))) return FALSE;
++    skip = data->skip_map_focus && foreground != hwnd && NtUserGetWindowThread( foreground, NULL ) == GetCurrentThreadId();
++    data->skip_map_focus = FALSE;
++    release_win_data( data );
++    if (skip) WARN( "ignoring FocusIn on %p, deactivated before it was mapped, foreground %p\n", hwnd, foreground );
++    return skip;
++}
++
+ static BOOL X11DRV_FocusIn( HWND hwnd, XEvent *xev )
+ {
+     HWND foreground = NtUserGetForegroundWindow();
+@@ -728,6 +743,14 @@ static BOOL X11DRV_FocusIn( HWND hwnd, XEvent *xev )
+ 
+     if (use_take_focus) return TRUE;
+ 
++    if (skip_map_focus( hwnd, foreground ))
++    {
++        /* give it back, and ignore the WM's _NET_ACTIVE_WINDOW for it until it has done so */
++        x11drv_thread_data()->pending_state.net_active_window = event->window;
++        set_net_active_window( foreground, hwnd );
++        return TRUE;
++    }
++
+     if (!can_activate_window(hwnd))
+     {
+         HWND hwnd = get_focus();
+@@ -1251,6 +1274,7 @@ void X11DRV_ActivateWindow( HWND hwnd, HWND previous )
+ 
+     if ((data = get_win_data( hwnd )))
+     {
++        data->skip_map_focus = FALSE;
+         if (!data->managed || data->embedder)
+         {
+             set_input_focus( data );
+@@ -1259,6 +1283,12 @@ void X11DRV_ActivateWindow( HWND hwnd, HWND previous )
+         release_win_data( data );
+     }
+ 
++    if (previous && (data = get_win_data( previous )))
++    {
++        if (data->wm_state_serial && data->pending_state.activate) data->skip_map_focus = TRUE;
++        release_win_data( data );
++    }
++
+     if (flush) XFlush( x11drv_thread_data()->display );
+ }
+ 
+diff --git a/dlls/winex11.drv/x11drv.h b/dlls/winex11.drv/x11drv.h
+index 7c5eae09a20..00f7d87d467 100644
+--- a/dlls/winex11.drv/x11drv.h
++++ b/dlls/winex11.drv/x11drv.h
+@@ -702,6 +702,7 @@ struct x11drv_win_data
+     UINT        parent_invalid : 1; /* is the parent host window possibly invalid */
+     UINT        reparenting : 1; /* window is being reparented, likely from a decoration change */
+     UINT        is_resizable : 1; /* window is allowed to be resized by the window manager */
++    UINT        skip_map_focus : 1; /* deactivated while its map was pending: ignore the focus the WM gives it */
+     Window      embedder;       /* window id of embedder */
+     Pixmap         icon_pixmap;
+     Pixmap         icon_mask;
+-- 
+2.53.0
+
